@@ -23,7 +23,9 @@ test('NEW e ACCEPTED: senha apenas quando autorizada; texto e HTML coerentes',()
   const hidden=render(p,'https://portal.example.test');assert.ok(!hidden.html.includes('Senha:</strong>'));
   const revealed=render(p,'https://portal.example.test',{password:'SIG123456'});
   assert.match(revealed.html,/SIG123456/);assert.match(revealed.texto,/SIG123456/);
-  if (type === 'NEW') assert.match(revealed.html,/Documentos Integrais/);
+  // Documentos só em anexo: nenhum bloco nem link autenticado no corpo.
+  assert.doesNotMatch(revealed.html,/Documentos Integrais|\/api\/propostas\//);
+  assert.doesNotMatch(revealed.texto,/\/api\/propostas\//);
   assert.match(revealed.html,/#1b364f/i); // azul-índigo aprovado (referência 22/10)
  }
 });

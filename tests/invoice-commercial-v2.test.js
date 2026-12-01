@@ -11,6 +11,8 @@ test('INVOICE valida envelope, documento e mensagens sem senha no pedido de veri
  assert.match(body.html,/Nota fiscal disponível/);
  assert.match(body.html,/C03/);
  assert.match(body.html,/SIG123456/);
- assert.match(body.html,/documentos\/nfse\/recDDDDDDDDDDDDDD\/attEEEEEEEEEEEEEE/);
+ // Boleto/NFSe vão só em anexo (o envelope exige ao menos a NFSe): sem link no corpo.
+ assert.doesNotMatch(body.html,/api\/financeiro\/documentos|Documentos desta comunicação/);
+ assert.doesNotMatch(body.texto,/api\/financeiro\/documentos/);
  assert.equal(valid({...inv,invoice:{...inv.invoice,attachments:[]}}),false);
 });
