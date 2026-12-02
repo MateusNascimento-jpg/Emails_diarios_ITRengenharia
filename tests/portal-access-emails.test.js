@@ -24,7 +24,13 @@ test('emails(): aceita os separadores e formatos digitados no cadastro', () => {
         ['a@x.com​', ['a@x.com']],
         ['A@X.COM; a@x.com', ['a@x.com']],
         [['a@x.com', ['b@y.com; a@x.com']], ['a@x.com', 'b@y.com']],
+        ["o'brien@x.com", ["o'brien@x.com"]],
     ]) assert.deepEqual(emails(entrada), esperado, JSON.stringify(entrada));
+});
+
+test('emails(): nunca recorta um endereço (com acento continua inteiro, como antes)', () => {
+    assert.deepEqual(emails('joão.silva@empresa.com.br'), ['joão.silva@empresa.com.br']);
+    assert.deepEqual(emails('Joãojoao@x.com'), ['joãojoao@x.com'], 'texto colado não vira o@x.com');
 });
 
 test('emails(): texto sem e-mail válido não vira destinatário', () => {
