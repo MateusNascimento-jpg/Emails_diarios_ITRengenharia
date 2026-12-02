@@ -35,6 +35,8 @@ const {
   normalizarTelefoneE164,
 } = require('./lib/telefone.js');
 
+const { emails: emailsDoTexto } = require('./lib/portal-access');
+
 // ============================================================
 // FUNÇÕES DE CONFIGURAÇÃO
 // ============================================================
@@ -517,13 +519,11 @@ function ordenarTextos(valores) {
 // TRATAMENTO DE E-MAILS
 // ============================================================
 
+// Mesma leitura do Portal (lib/portal-access.js): aceita "Nome <email>", espaços,
+// vírgulas, barras, pipes, ponto e vírgula e quebras de linha, e cada pedaço
+// precisa ser um e-mail inteiro. Nada é recortado: "joão@x.com" nunca vira
+// "o@x.com". Texto sem nenhum e-mail fica em `invalidos` para o aviso de cadastro.
 function separarEmailsDetalhado(valor) {
-  const formatoBasico =
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  const regexEmail =
-    /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-
   const vistos = new Set();
   const validos = [];
   const invalidos = [];
@@ -541,44 +541,19 @@ function separarEmailsDetalhado(valor) {
       continue;
     }
 
-    const extraidos =
-      textoFonte.match(regexEmail) || [];
+    const extraidos = emailsDoTexto(textoFonte);
 
-    // Quando há e-mails reconhecíveis, prioriza a extração tolerante.
-    // Isso suporta "Nome <email>", espaços, vírgulas, barras, pipes,
-    // ponto e vírgula e quebras de linha sem perder destinatários.
-    const candidatos =
-      extraidos.length > 0
-        ? extraidos
-        : listaSeparada(textoFonte)
-            .flatMap(item =>
-              String(item)
-                .split(/\s+/)
-            )
-            .map(item => item.trim())
-            .filter(Boolean);
+    if (!extraidos.length) {
+      invalidos.push(textoFonte);
+    }
 
-    for (const candidato of candidatos) {
-      const item =
-        String(candidato ?? '').trim();
-
-      if (!item) {
+    for (const email of extraidos) {
+      if (vistos.has(email)) {
         continue;
       }
 
-      const chave = item.toLowerCase();
-
-      if (!formatoBasico.test(item)) {
-        invalidos.push(item);
-        continue;
-      }
-
-      if (vistos.has(chave)) {
-        continue;
-      }
-
-      vistos.add(chave);
-      validos.push(item);
+      vistos.add(email);
+      validos.push(email);
     }
   }
 

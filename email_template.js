@@ -74,45 +74,9 @@ function obterEmailsCliente(cliente) {
     cliente?.email || '',
   ];
 
-  const vistos = new Set();
-  const emails = [];
-
-  for (const fonte of fontes) {
-    const texto = String(fonte || '').trim();
-    if (!texto) continue;
-
-    // Extrai endereços mesmo quando o Airtable recebe separadores variados
-    // (ponto e vírgula, vírgula, barra, pipe, quebra de linha ou espaço).
-    // O campo é destinado exclusivamente a contatos de e-mail, então a
-    // extração é mais tolerante sem inventar ou corrigir endereços inválidos.
-    const extraidos = texto.match(
-      /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
-    ) || [];
-
-    const candidatos = extraidos.length > 0
-      ? extraidos
-      : texto
-          .split(/[;,|/\n\r\s]+/)
-          .map(item => item.trim())
-          .filter(Boolean);
-
-    for (const candidato of candidatos) {
-      const email = String(candidato || '').trim();
-      const chave = email.toLowerCase();
-
-      if (
-        !emailValidoBasico(email) ||
-        vistos.has(chave)
-      ) {
-        continue;
-      }
-
-      vistos.add(chave);
-      emails.push(email);
-    }
-  }
-
-  return emails;
+  // Mesma leitura do Portal: separadores variados e "Nome <email>", sem repetir
+  // e sem recortar endereço ("joão@x.com" nunca vira "o@x.com").
+  return require('./lib/portal-access').emails(fontes);
 }
 
 function emailPrincipalDoCliente(cliente, emails = obterEmailsCliente(cliente)) {

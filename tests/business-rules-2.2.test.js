@@ -263,6 +263,15 @@ test('Airtable preserva todos os e-mails válidos mesmo com formatação variada
   );
 });
 
+test('e-mails diários nunca recortam um endereço; texto sem e-mail vira aviso de cadastro', () => {
+  assert.deepEqual(
+    separarEmailsDetalhado(['joão.silva@empresa.com.br; obras@empresa.com.br']).validos,
+    ['joão.silva@empresa.com.br', 'obras@empresa.com.br']
+  );
+  assert.deepEqual(obterEmailsCliente({ emails: ['Joãojoao@empresa.com.br'] }), ['joãojoao@empresa.com.br']);
+  assert.deepEqual(separarEmailsDetalhado(['sem e-mail aqui']).invalidos, ['sem e-mail aqui']);
+});
+
 test('e-mails válidos são extraídos de fontes e separadores variados sem duplicação', () => {
   const emails = obterEmailsCliente({
     emailPrincipal: 'Principal@Empresa.com.br',
