@@ -54,7 +54,7 @@ function linhaTabela(l) {
   const cel = 'padding:10px 14px;border-bottom:1px solid #eef0f3;font-size:14px;color:#111827;vertical-align:middle;';
 
   return `<tr>`
-    + `<td style="${cel}">${esc(l.amostra || '-')}</td>`
+    + `<td style="${cel}">${esc(l.amostraNome || l.amostra || '-')}</td>`
     + `<td style="${cel}">${esc(l.ensaioNome || l.ensaioSigla || '-')}</td>`
     + `<td style="${cel}">${pilulaStatus(l.status)}</td>`
     + `</tr>`;
@@ -325,7 +325,7 @@ ${blocoAcessoHtml}
     + `Informamos que foram registradas novas atualizações na ordem de serviço ${os}, em ${dataAlteracoes}.\n\n`
     + `Confira abaixo os ensaios atualizados:\n\n`
     + linhas.map(l =>
-        `- Amostra ${l.amostra || '-'} | ${l.ensaioNome || l.ensaioSigla || '-'} | ${statusExibido(l.status)}`
+        `- Amostra ${l.amostraNome || l.amostra || '-'} |${l.ensaioNome || l.ensaioSigla || '-'} | ${statusExibido(l.status)}`
       ).join('\n')
     + (blocoAcessoTexto?.trim() ? `\n\n${blocoAcessoTexto.trim()}` : '')
     + `\n\nPermanecemos à disposição para esclarecer qualquer dúvida.`

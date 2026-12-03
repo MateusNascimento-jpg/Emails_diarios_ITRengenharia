@@ -309,9 +309,15 @@ function itensDaOS(ordem) {
   const itens = [];
 
   for (const linha of linhas) {
-    const amostra = limparTexto(
+    // O cliente lê o "Nome Amostra" (como no Portal); o ID segue nas chaves,
+    // para amostras de mesmo nome não se juntarem.
+    const amostraId = limparTexto(
       linha?.amostra,
       '-'
+    );
+    const amostra = limparTexto(
+      linha?.amostraNome,
+      amostraId
     );
 
     const ensaioNome = limparTexto(
@@ -342,7 +348,7 @@ function itensDaOS(ordem) {
     );
 
     const chave = [
-      amostra,
+      amostraId,
       ensaio,
       status,
     ]
@@ -360,6 +366,7 @@ function itensDaOS(ordem) {
 
     itens.push({
       amostra,
+      amostraId,
       ensaio,
       ensaioNome,
       ensaioSigla,
@@ -610,7 +617,7 @@ function detalhesCompactos(itens) {
     );
 
     const chaveAmostra = [
-      item.amostra,
+      item.amostraId || item.amostra,
       item.status,
     ].join('\u0000');
 

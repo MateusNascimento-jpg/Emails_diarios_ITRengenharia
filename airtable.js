@@ -329,6 +329,13 @@ const CAMPOS = Object.freeze({
     'Link Amostras'
   ),
 
+  // Vínculo (Record IDs) com a tabela Amostras: de lá vem o "Nome Amostra"
+  // mostrado ao cliente, como no Portal. O ID acima continua nas chaves.
+  amostraVinculo: campoEnv(
+    'AIRTABLE_CAMPO_AMOSTRA_VINCULO',
+    'Amostra'
+  ),
+
   ensaioSigla: campoEnv(
     'AIRTABLE_CAMPO_ENSAIO_SIGLA',
     'Link Ensaios'
@@ -2159,6 +2166,12 @@ function agruparPorClienteEOSDetalhado(
       ),
     };
 
+    linha.amostraNome = nomeDaAmostra(
+      lerCampo(campos, CAMPOS.amostraVinculo),
+      linha.amostra,
+      opcoes.nomesAmostras
+    );
+
     diagnostico
       .registrosAceitosAntesDeduplicacao += 1;
 
@@ -2406,6 +2419,49 @@ function agruparPorClienteEOS(
 }
 
 // ============================================================
+// NOME AMOSTRA (tabela Amostras, mesma regra do Portal)
+// ============================================================
+
+// Falha não impede o envio: as mensagens saem com o ID, como antes.
+async function carregarNomesAmostras() {
+  const nomes = new Map();
+  try {
+    const vistos = new Set();
+    let offset = '';
+    do {
+      const q = new URLSearchParams({ pageSize: '100', filterByFormula: "{Nome Amostra}!=''" });
+      q.append('fields[]', 'ID Amostra');
+      q.append('fields[]', 'Nome Amostra');
+      if (offset) q.set('offset', offset);
+      const dados = await requisitarAirtable(
+        `https://api.airtable.com/v0/${encodeURIComponent(AIRTABLE_BASE_ID)}/Amostras?${q}`,
+        { Authorization: `Bearer ${AIRTABLE_TOKEN}`, Accept: 'application/json' }
+      );
+      for (const r of dados?.records || []) {
+        const nome = texto(r.fields?.['Nome Amostra']);
+        if (nome) nomes.set(r.id, { id: texto(r.fields?.['ID Amostra']), nome });
+      }
+      offset = dados?.offset || '';
+      if (offset && vistos.has(offset)) throw new Error('Paginação circular na tabela Amostras.');
+      vistos.add(offset);
+      if (offset) await new Promise(r => setTimeout(r, 220));
+    } while (offset);
+    return nomes;
+  } catch (erro) {
+    console.warn('[AMOSTRAS] Nome Amostra indisponível; mensagens saem com o ID:', erro.message);
+    return new Map();
+  }
+}
+
+// Só pelo vínculo (Record ID), nunca pelo texto; nome igual ao ID não conta.
+function nomeDaAmostra(vinculos, idExibido, nomes) {
+  const ligadas = (Array.isArray(vinculos) ? vinculos : []).map(id => nomes?.get(id)).filter(Boolean);
+  const amostra = ligadas.find(a => a.id === idExibido) || (ligadas.length === 1 ? ligadas[0] : null);
+  if (!amostra || amostra.nome.toLowerCase() === String(idExibido || '').trim().toLowerCase()) return '';
+  return amostra.nome;
+}
+
+// ============================================================
 // FUNÇÕES PRINCIPAIS
 // ============================================================
 
@@ -2415,7 +2471,8 @@ async function buscarResumoDiarioDetalhado(
   const registros =
     await buscarRegistrosDaView();
 
-  const resultado = agruparPorClienteEOSDetalhado(registros, opcoes);
+  const nomesAmostras = registros.length ? await carregarNomesAmostras() : new Map();
+  const resultado = agruparPorClienteEOSDetalhado(registros, { ...opcoes, nomesAmostras });
   if (resultado.clientes.length) {
     const { carregarClientesAcesso, enriquecerClientes } = require('./client_directory');
     enriquecerClientes(resultado.clientes, await carregarClientesAcesso(requisitarAirtable));
@@ -2498,6 +2555,7 @@ function analisarQualidadeContatos(
 // ============================================================
 
 module.exports = {
+  carregarNomesAmostras,
   buscarResumoDiario,
   buscarResumoDiarioDetalhado,
   buscarRegistrosDaView,

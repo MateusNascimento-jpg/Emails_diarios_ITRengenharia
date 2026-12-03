@@ -1390,6 +1390,38 @@ function validarNormalizacaoTelefone() {
 // EXECUÇÃO
 // ============================================================
 
+// Nome Amostra pelo vínculo (Record ID); o ID segue na linha e nas chaves.
+function validarNomeAmostra() {
+  const base = {
+    clienteId: 'recNomeAmostra',
+    osId: 'recOSNomeAmostra',
+    clienteNome: 'Cliente Nome Amostra',
+    osNome: 'OS Nome Amostra',
+  };
+  const registros = [
+    ['26-0504', 'recAmostra0504'],
+    ['26-0505', 'recAmostra0505'],
+    ['26-0506', 'recAmostra0506'],
+  ].map(([amostra, vinculo]) => {
+    const registro = criarRegistro({ ...base, amostra });
+    registro.fields.Amostra = [vinculo];
+    return registro;
+  });
+  const nomesAmostras = new Map([
+    ['recAmostra0504', { id: '26-0504', nome: 'Jazida 1' }],
+    ['recAmostra0505', { id: '26-0505', nome: 'Jazida 1' }],
+    ['recAmostra0506', { id: '26-0506', nome: '26-0506' }],
+  ]);
+  const linhas = agruparPorClienteEOSDetalhado(registros, { ignorarData: true, nomesAmostras })
+    .clientes[0].ordens[0].linhas
+    .map(l => [l.amostra, l.amostraNome])
+    .sort();
+  assert.deepEqual(linhas, [['26-0504', 'Jazida 1'], ['26-0505', 'Jazida 1'], ['26-0506', '']]);
+  // Sem a tabela Amostras (falha na leitura), tudo segue com o ID.
+  const semNomes = agruparPorClienteEOSDetalhado(registros, { ignorarData: true });
+  assert.ok(semNomes.clientes[0].ordens[0].linhas.every(l => l.amostraNome === ''));
+}
+
 function executar() {
   validarConfiguracaoDoMarco();
   validarDatas();
@@ -1405,6 +1437,8 @@ function executar() {
   validarUmDosNumerosBloqueado();
 
   validarDeduplicacao();
+
+  validarNomeAmostra();
   validarConsolidacaoGlobalDeContatos();
   validarRegistrosIncompletos();
   validarStatusNaoPermitido();
