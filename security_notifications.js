@@ -68,11 +68,11 @@ async function processarNotificacaoSeguranca(payload) {
     portalOrigin,
   });
 
-  let falhas = 0;
-  for (const recipient of recipients) {
-    try { const result = await enviar({ para: [recipient], ...conteudo }); if (!result?.ok) falhas++; }
-    catch (_) { falhas++; }
-  }
+  // Todos ao mesmo tempo (o pool SMTP abre até 3 conexões); cada um continua sendo tentado.
+  const inicio = Date.now();
+  const resultados = await Promise.allSettled(recipients.map(recipient => enviar({ para: [recipient], ...conteudo })));
+  const falhas = resultados.filter(r => r.status === 'rejected' || !r.value?.ok).length;
+  console.log(`[Portal Segurança] ${type}: ${recipients.length - falhas}/${recipients.length} e-mail(s) aceito(s) pelo SMTP em ${Date.now() - inicio} ms.`);
   if (falhas) throw new Error(`SMTP não confirmou ${falhas} destinatário(s). Todos foram tentados.`);
 
   let whatsapp = { ok: true, ignorado: true };

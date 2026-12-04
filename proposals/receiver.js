@@ -176,7 +176,8 @@ async function acceptedAttachment(payload, config, fetcher, kind) {
 
 async function invoiceAttachments(payload, config, fetcher) {
     const pdfs=[];
-    for(const file of payload.invoice.attachments) {
+    // NFSe e boleto baixados juntos; a ordem dos anexos continua a do evento.
+    await Promise.all(payload.invoice.attachments.map(async (file, indice) => {
         const route=`/internal/proposals/invoice-pdf/${payload.eventId}/${file.id}`;
         const response=await fetcher(config.origin+route,{
             method:'GET',redirect:'error',headers:headers(config.secret,'GET',route),
@@ -196,9 +197,9 @@ async function invoiceAttachments(payload, config, fetcher) {
         if(bytes.subarray(0,5).toString()!=='%PDF-'||
             crypto.createHash('sha256').update(bytes).digest('hex')!==file.sha256)
             throw new Error('PDF_HASH_INVALID');
-        pdfs.push({filename:file.filename.replace(/[\x00-\x1f\x7f/\\]/g,'_'),
-            content:bytes,contentType:'application/pdf',contentDisposition:'attachment'});
-    }
+        pdfs[indice]={filename:file.filename.replace(/[\x00-\x1f\x7f/\\]/g,'_'),
+            content:bytes,contentType:'application/pdf',contentDisposition:'attachment'};
+    }));
     return pdfs;
 }
 
@@ -238,6 +239,7 @@ function createReceiver({ config, send, fetcher = fetch, access = accessForEmail
         });
         if (!valid(payload, config.origin)) return reply(422, 'INVALID_EVENT');
         prepare();
+        const inicio = Date.now();
         const file = path.join(config.directory, payload.eventId + '.json');
         const lock = file + '.lock';
         const digest = crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
@@ -259,33 +261,37 @@ function createReceiver({ config, send, fetcher = fetch, access = accessForEmail
             if (receipt.state !== 'retryable') return reply(409, 'DELIVERY_UNCERTAIN');
             if (payload.type === 'VERIFY' && payload.expiresAt <= Date.now())
                 return reply(422, 'CHALLENGE_EXPIRED');
+            // VERIFY nunca contem senha permanente. Os outros tres tipos
+            // exigem senha confirmada ANTES de iniciar o SMTP. A senha nunca
+            // entra no payload HMAC, recibo persistente ou logs.
+            // A consulta da senha corre junto com o download dos PDFs (só leitura);
+            // o resultado só é usado depois que os PDFs chegaram.
+            let reason = 'ACCESS_NOT_CONFIRMED';
+            const consultaSenha = payload.type === 'VERIFY' ? null : Promise.resolve()
+                .then(() => access(payload.snapshot.proposal.cnpj, payload.recipient, {
+                    onDecision: (code) => { reason = code; },
+                }))
+                .then(valor => ({ valor }), erro => ({ erro }));
             let pdfs = [];
             try {
                 if (payload.type === 'NEW') pdfs = [await attachment(payload, config, fetcher)];
-                if (payload.type === 'ACCEPTED') pdfs = [
-                    await acceptedAttachment(payload, config, fetcher, 'original'),
-                    await acceptedAttachment(payload, config, fetcher, 'comprovante'),
-                ];
+                if (payload.type === 'ACCEPTED') pdfs = await Promise.all([
+                    acceptedAttachment(payload, config, fetcher, 'original'),
+                    acceptedAttachment(payload, config, fetcher, 'comprovante'),
+                ]);
                 if (payload.type === 'INVOICE') pdfs = await invoiceAttachments(payload,config,fetcher);
             } catch (_) {
                 return reply(503, 'PDF_UNAVAILABLE');
             }
-            // VERIFY nunca contem senha permanente. Os outros tres tipos
-            // exigem senha confirmada ANTES de iniciar o SMTP. A senha nunca
-            // entra no payload HMAC, recibo persistente ou logs.
             let password = null;
             if (payload.type !== 'VERIFY') {
-                let reason = 'ACCESS_NOT_CONFIRMED';
                 let temporary = false;
-                try {
-                    password = await access(payload.snapshot.proposal.cnpj, payload.recipient, {
-                        onDecision: (code) => { reason = code; },
-                    });
-                } catch (error) {
-                    temporary = Boolean(error?.transient);
+                const { valor, erro } = await consultaSenha;
+                if (erro) {
+                    temporary = Boolean(erro?.transient);
                     if (reason === 'ACCESS_NOT_CONFIRMED') reason = temporary
                         ? 'ACCESS_LOOKUP_TEMPORARY' : 'ACCESS_LOOKUP_DENIED';
-                }
+                } else password = valor;
                 if (typeof password !== 'string' || !password.trim()) {
                     const tries = (receipt.accessRetries || 0) + 1;
                     receipt.accessRetries = tries;
@@ -313,6 +319,7 @@ function createReceiver({ config, send, fetcher = fetch, access = accessForEmail
                 receipt.messageId = result.id || null;
                 receipt.updatedAt = new Date().toISOString();
                 gravarAtomico(file, receipt);
+                console.log(`[PROPOSTAS] ${payload.type} ${payload.eventId.slice(0, 12)} aceito pelo SMTP em ${Date.now() - inicio} ms.`);
                 return reply(200, 'SENT', true);
             } catch (error) {
                 receipt.state = falhaAntesDaEntrega(error) ? 'retryable' : 'uncertain';

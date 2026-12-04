@@ -30,6 +30,14 @@ test('SMTP tenta cada destinatário individualmente mesmo após falha parcial',a
  await assert.rejects(()=>processar({type:'ACCESS_REQUEST',client:{name:'Teste',cnpj:'12345678000190',accessPassword:'EX123456',emails:['a@example.test','b@example.test','c@example.test']}}),/Todos foram tentados/);
  assert.deepEqual(calls.map(c=>c.para),[['a@example.test'],['b@example.test'],['c@example.test']]);assert.ok(calls.every(c=>c.texto.includes('EX123456')));
 });
+test('SMTP envia a todos os destinatários ao mesmo tempo, sem esperar um pelo outro',async()=>{
+ let ativos=0,maximo=0;const realLoad=Module._load;
+ Module._load=function(request,parent,isMain){if(request==='./enviar_email.js'&&parent.filename.endsWith('security_notifications.js'))return {enviar:async()=>{ativos++;maximo=Math.max(maximo,ativos);await new Promise(r=>setTimeout(r,20));ativos--;return {ok:true};}};return realLoad.call(this,request,parent,isMain);};
+ let processar;try{delete require.cache[require.resolve('../security_notifications')];processar=require('../security_notifications').processarNotificacaoSeguranca;}finally{Module._load=realLoad;}
+ const log=console.log;console.log=()=>{};
+ try{await processar({type:'ACCESS_REQUEST',client:{name:'Teste',cnpj:'12345678000190',accessPassword:'EX123456',emails:['a@example.test','b@example.test','c@example.test']}});}finally{console.log=log;}
+ assert.equal(maximo,3);
+});
 
 test('aliases de ambiente são aceitos sem permitir regra divergente entre serviços',()=>{
  const {campoSigla}=require('../lib/portal-access');
