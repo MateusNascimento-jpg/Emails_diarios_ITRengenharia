@@ -36,18 +36,20 @@ test('status de cada aviso, com a data no formato brasileiro', () => {
   assert.equal(statusFinanceiro(event('BOLETO_PAYMENT_RECORDED'), agora), null, 'pagamento registrado não dispara');
 });
 
-test('payload: template novo, logo no cabeçalho e as 3 variáveis nomeadas', () => {
+test('payload: template novo, logo no cabeçalho e as 3 variáveis nomeadas em negrito', () => {
   const p = { ...event('BOLETO_AVAILABLE'), dueDate: '2026-11-10' };
   const payload = montarPayloadFinanceiro({ evento: p, telefone: '5561900000001', agora });
   assert.equal(payload.template.name, 'atualizacao_financeira_v1');
   assert.equal(payload.template.language.code, 'pt_BR');
   assert.deepEqual(payload.template.components[0], { type: 'header', parameters: [{ type: 'image', image: { link: 'https://example.test/logo-whatsapp.jpeg' } }] });
   assert.deepEqual(payload.template.components[1].parameters.map(x => [x.parameter_name, x.text]), [
-    ['contract_name', 'C-EXEMPLO'],
-    ['installment', 'Parcela Única'],
-    ['financial_status', 'Boleto disponível – vence em 10/11/2026'],
+    ['contract_name', '*C-EXEMPLO*'],
+    ['installment', '*Parcela Única*'],
+    ['financial_status', '*Boleto disponível – vence em 10/11/2026*'],
   ]);
   assert.equal(payload.template.components.length, 2, 'botão "Portal do Cliente" é fixo do template, sem parâmetro');
+  const comAsterisco = montarPayloadFinanceiro({ evento: { ...p, contractName: 'C*105*' }, telefone: '5561900000001', agora });
+  assert.equal(comAsterisco.template.components[1].parameters[0].text, '*C105*', 'asterisco do cadastro não quebra o negrito');
 });
 
 test('envio: em modo de teste vai só ao número de teste; sem cadastro do CNPJ, nada sai', async () => {
@@ -63,7 +65,7 @@ test('envio: em modo de teste vai só ao número de teste; sem cadastro do CNPJ,
   assert.equal(chamadas.length, 1);
   assert.equal(chamadas[0].body.to, '5561900000001', 'nunca o telefone real do cliente em modo de teste');
   assert.match(chamadas[0].url, /\/000000000000000\/messages$/);
-  assert.equal(chamadas[0].body.template.components[1].parameters[2].text, 'Boleto vence amanhã (05/11/2026)');
+  assert.equal(chamadas[0].body.template.components[1].parameters[2].text, '*Boleto vence amanhã (05/11/2026)*');
 
   chamadas.length = 0;
   const outro = await enviarAvisoFinanceiroWhatsApp({ evento: p, access: { ...access(p), cnpj: '99999999000199' }, agora, carregarClientes: async () => diretorio, fetcher });
