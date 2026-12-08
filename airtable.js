@@ -2555,6 +2555,7 @@ function analisarQualidadeContatos(
 // ============================================================
 
 module.exports = {
+  requisitarAirtable,
   carregarNomesAmostras,
   buscarResumoDiario,
   buscarResumoDiarioDetalhado,
