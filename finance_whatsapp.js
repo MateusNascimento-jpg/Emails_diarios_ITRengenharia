@@ -55,7 +55,13 @@ function cabecalho() {
 function montarPayloadFinanceiro({ evento, telefone, agora = Date.now() }) {
   const status = statusFinanceiro(evento, agora);
   if (!status) throw new Error('Evento financeiro sem aviso de WhatsApp.');
-  const parametro = (nome, valor) => ({ type: 'text', parameter_name: nome, text: normalizarParametroMeta(String(valor).slice(0, 120)) });
+  // Negrito do WhatsApp nos valores: o modelo aprovado não tem os asteriscos. Um "*" vindo do cadastro sai antes,
+  // para não quebrar a marcação.
+  const parametro = (nome, valor) => ({
+    type: 'text',
+    parameter_name: nome,
+    text: `*${normalizarParametroMeta(String(valor).replace(/\*/g, '').slice(0, 120))}*`,
+  });
   const payload = {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
