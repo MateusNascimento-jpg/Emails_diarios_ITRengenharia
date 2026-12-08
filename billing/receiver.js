@@ -1,7 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { hash, canonical, verify } = require('./protocol');
-const { valid, calendar, withinWindow } = require('./contract');
+const { valid, calendar, withinWindow, eventId } = require('./contract');
 const { Store } = require('./store');
 const { createPortal } = require('./portal');
 const { financeContact, confirmPassword } = require('./smtp');
@@ -19,10 +19,19 @@ function configuration(env = process.env) {
     financeContact(env);
     return { enabled: true, directory, secret, origin: origin.origin };
 }
-function createReceiver({ config, send, fetcher, clock = Date.now, credentials = null }) {
+function createReceiver({ config, send, fetcher, clock = Date.now, credentials = null, whatsapp = null }) {
     const store = config.enabled ? new Store(config.directory) : null;
     const portal = config.enabled ? createPortal(config, fetcher, clock) : null;
     const reply = (status, code, eventId) => ({ status, body: { ok: status === 200, code, eventId } });
+    // WhatsApp acompanha o e-mail já confirmado: uma vez por aviso (não por e-mail de destino), sem segurar a
+    // resposta nem mudar o resultado do e-mail. A marca vem antes da tentativa: falha de WhatsApp não gera reenvio.
+    function avisarWhatsApp(p, access) {
+        if (!whatsapp) return;
+        try { if (!store.create('whatsapp:' + eventId({ ...p, recipient: '' }), { at: clock() })) return; } catch { return; }
+        Promise.resolve().then(() => whatsapp({ evento: p, access, agora: clock() }))
+            .then(r => console.log(`[Financeiro WhatsApp] ${p.type}: ${r?.ignorado ? `não enviado (${r.motivo})` : `${r?.enviados}/${r?.destinos} enviado(s)`}.`))
+            .catch(e => console.warn(`[Financeiro WhatsApp] ${p.type}: falha no envio (${e.message}).`));
+    }
     async function handle(req, raw) {
         if (!config.enabled) return reply(503, 'DISABLED');
         if (!Buffer.isBuffer(raw) || raw.length > 16384) return reply(422, 'INVALID_EVENT');
@@ -67,6 +76,7 @@ function createReceiver({ config, send, fetcher, clock = Date.now, credentials =
                 const result = await send({ event: p, pdfs, now: clock(), access: proof.access ?? null, password });
                 if (!result?.ok) return reply(409, 'DELIVERY_UNCERTAIN', p.eventId);
                 store.create('sent:' + p.eventId, { at: clock(), digest });
+                avisarWhatsApp(p, proof.access ?? null);
                 return reply(200, 'SENT', p.eventId);
             } catch { return reply(409, 'DELIVERY_UNCERTAIN', p.eventId); }
         } finally { store.unlock(scope); }
@@ -76,7 +86,8 @@ function createReceiver({ config, send, fetcher, clock = Date.now, credentials =
 function register(app, express, options = {}) {
     const config = options.config || configuration();
     const receiver = createReceiver({ config, send: options.send || (args => require('../enviar_email').enviarFinanceiro(args)), fetcher: options.fetcher, clock: options.clock,
-        credentials: options.credentials || (access => confirmPassword(require('../proposals/access').accessForEmail, access)) });
+        credentials: options.credentials || (access => confirmPassword(require('../proposals/access').accessForEmail, access)),
+        whatsapp: options.whatsapp !== undefined ? options.whatsapp : require('../finance_whatsapp').gatilho() });
     // Fixed global budget, no unbounded per-IP map. Independent from existing limits.
     let minute = 0, count = 0;
     app.post(ROUTE, (req, res, next) => {

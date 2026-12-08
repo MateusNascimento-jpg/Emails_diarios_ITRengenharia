@@ -40,10 +40,34 @@ function setup(t, modify = {}) {
     };
     const send = modify.send || (async args => { messages.push(args); return { ok: true }; });
     const credentials = modify.credentials || (async () => password);
-    const receiver = createReceiver({ config, fetcher, send, credentials, clock: () => now });
+    const receiver = createReceiver({ config, fetcher, send, credentials, clock: () => now, whatsapp: modify.whatsapp });
     const post = (p, r = receiver, h) => { const raw = Buffer.from(JSON.stringify(p)); return r.handle({ method: 'POST', path: ROUTE, headers: h || headers(secret, 'POST', ROUTE, raw, now) }, raw); };
     return { config, messages, phases, fetcher, send, credentials, receiver, post };
 }
+test('WhatsApp do financeiro: um por aviso, depois do e-mail confirmado, sem mudar a resposta', async t => {
+    const chamadas = [];
+    const log = console.log; console.log = () => {};
+    t.after(() => { console.log = log; });
+    const p = event('BOLETO_AVAILABLE');
+    const s = setup(t, { event: p, whatsapp: async args => { chamadas.push(args); return { ok: true, enviados: 1, destinos: 1 }; } });
+    assert.equal((await s.post(p)).body.code, 'SENT');
+    const outroEmail = { ...p, recipient: 'compras@example.test' }; outroEmail.eventId = eventId(outroEmail);
+    assert.equal((await s.post(outroEmail)).body.code, 'SENT');
+    await new Promise(r => setImmediate(r));
+    assert.equal(s.messages.length, 2, 'os dois e-mails saíram');
+    assert.equal(chamadas.length, 1, 'um WhatsApp por aviso, não um por e-mail de destino');
+    assert.equal(chamadas[0].evento.type, 'BOLETO_AVAILABLE');
+    assert.equal(chamadas[0].access.cnpj, '12345678000195', 'CNPJ da prova assinada pelo Portal');
+});
+test('WhatsApp do financeiro: falha no WhatsApp não muda o e-mail já enviado', async t => {
+    const avisos = []; const warn = console.warn; console.warn = m => avisos.push(String(m));
+    t.after(() => { console.warn = warn; });
+    const p = event('NFSE_AVAILABLE');
+    const s = setup(t, { event: p, whatsapp: async () => { throw new Error('Meta fora do ar'); } });
+    assert.equal((await s.post(p)).body.code, 'SENT');
+    await new Promise(r => setImmediate(r));
+    assert.ok(avisos.some(m => m.includes('[Financeiro WhatsApp] NFSE_AVAILABLE: falha no envio')));
+});
 for (const type of EVENTS) test('evento e PDF correto: ' + type, async t => {
     const p = event(type);
     if (type === 'BOLETO_DUE_TODAY') p.dueDate = '2026-11-04';
